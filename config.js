@@ -7,6 +7,12 @@ window.YUV = {
   API_URL: "https://script.google.com/macros/s/AKfycbzrez6Z5Fmq8sQQpOS2BeL3kNJwVNqUzIw5C2MWHfOruqlwpv7hmGiLH5W03cedYgJH/exec",
 
   // 2. Booking Status & Marketing Control
+  // Set BOOKING_CLOSE to:
+  //   true  -> All seats are booked! In index.html, shows 0 seats remaining + "All seats are booked, Please stay tuned for further events"
+  //   false -> Normal booking mode: Opens normal booking page / registration wizard
+  BOOKING_CLOSE: true,
+  BOOKING_CLOSED: true,                // Alias so any spelling works!
+
   // Set BOOKINGS_OPEN to:
   //   false -> Marketing mode: Price is hidden, booking wizard is hidden, and "Interested" button is active
   //   true  -> Bookings are LIVE: Registration wizard is active, price is shown, and "Register now" is active!

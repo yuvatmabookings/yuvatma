@@ -8,8 +8,20 @@
     if (!S.transport) S.transport = "bus";
   } catch (e) {}
 
+  // Support both BOOKING_CLOSE, BOOKINGS_CLOSE, BOOKING_CLOSED, BOOKINGS_CLOSED, and handle true/TRUE/"true"/1
+  const isBookingClosed = () => {
+    const v = C.BOOKING_CLOSE !== undefined ? C.BOOKING_CLOSE :
+              (C.BOOKINGS_CLOSE !== undefined ? C.BOOKINGS_CLOSE :
+              (C.BOOKING_CLOSED !== undefined ? C.BOOKING_CLOSED : C.BOOKINGS_CLOSED));
+    if (typeof v === "boolean") return v;
+    if (typeof v === "number") return v > 0;
+    if (typeof v === "string") return v.trim().toLowerCase() === "true" || v.trim() === "1";
+    return false;
+  };
+
   // Support both BOOKINGS_OPEN and BOOKINGS_OPN, and handle true/TRUE/"true"/1
   const isBookingsOpen = () => {
+    if (isBookingClosed()) return false;
     const v = C.BOOKINGS_OPEN !== undefined ? C.BOOKINGS_OPEN : C.BOOKINGS_OPN;
     if (typeof v === "boolean") return v;
     if (typeof v === "number") return v > 0;
@@ -183,15 +195,19 @@
 
   const err = m => { const el = $("#err"); if (el) el.textContent = m || ""; };
 
-  // ---------- Dynamic UI Controller for Booking Open vs Prebooking ----------
+  // ---------- Dynamic UI Controller for Booking Open vs Prebooking vs Closed ----------
   function updateBookingStatus() {
-    const open = isBookingsOpen();
+    const closed = isBookingClosed();
+    const open = !closed && isBookingsOpen();
     const totalSeats = C.TOTAL_SEATS || 36;
+    const WHATSAPP_URL = C.WHATSAPP_GROUP || C.WHATSAPP || "https://chat.whatsapp.com/E0sBKM5HKgl7DMPtVPsWwL?s=cl&p=a&iam=2";
 
     // 1. Top Announcement Bar
     const topBar = $("#top-announcement");
     if (topBar) {
-      if (open) {
+      if (closed) {
+        topBar.innerHTML = `<span>⛔ <b>YUVATMA GoSeva - 3.0</b> • 0 Seats Remaining • All seats are booked! Please stay tuned for further events.</span> <a href="${esc(WHATSAPP_URL)}" target="_blank" style="display:inline-block;padding:2px 10px;background:#25d366;color:#fff;border-radius:4px;text-decoration:none;font-weight:700;margin-left:8px;font-size:12px;">💬 Join WhatsApp</a>`;
+      } else if (open) {
         topBar.innerHTML = `<span>🎉 <b>Registrations are LIVE!</b> Exclusively for Madhwa Youths (Age 18–30) • ${totalSeats} Seats.</span> <a href="#book">Register Your Spot &rarr;</a>`;
       } else {
         topBar.innerHTML = `<span>📢 <b>YUVATMA GoSeva - 3.0</b> • Exclusively for Madhwa Youths (Age 18–30) • Registrations Open ${esc(C.BOOKING_OPEN_DATE_STR || "7th Nov")} • Limited to ${totalSeats} Seats</span> <button type="button" id="bar-interested-btn">✋ Interested</button>`;
@@ -203,7 +219,9 @@
     // 2. Top Nav Action Button
     const topContainer = $("#top-action-container");
     if (topContainer) {
-      if (open) {
+      if (closed) {
+        topContainer.innerHTML = `<a class="btn sm" href="#book" id="top-book-btn" style="background:#b00020;border-color:#b00020;">All Booked</a>`;
+      } else if (open) {
         topContainer.innerHTML = `<a class="btn sm" href="#book" id="top-book-btn">Register now</a>`;
       } else {
         topContainer.innerHTML = `<button type="button" class="btn sm" id="top-interested-btn">✋ Interested</button>`;
@@ -215,15 +233,24 @@
     // 3. Hero Launch Badge
     const heroBadge = $(".launch-badge");
     if (heroBadge) {
-      heroBadge.textContent = open
-        ? "🎉 Registrations LIVE • Madhwa youth of age 18–30"
-        : `🗓️ Registrations Open ${esc(C.BOOKING_OPEN_DATE_STR || "7th Nov")} • Madhwa youth of age 18–30`;
+      if (closed) {
+        heroBadge.textContent = "⛔ All Seats Booked (0 Seats Remaining) • Please Stay Tuned for Further Events";
+      } else if (open) {
+        heroBadge.textContent = "🎉 Registrations LIVE • Madhwa youth of age 18–30";
+      } else {
+        heroBadge.textContent = `🗓️ Registrations Open ${esc(C.BOOKING_OPEN_DATE_STR || "7th Nov")} • Madhwa youth of age 18–30`;
+      }
     }
 
     // 4. Hero Action Buttons
     const heroContainer = $("#hero-actions-container");
     if (heroContainer) {
-      if (open) {
+      if (closed) {
+        heroContainer.innerHTML = `
+          <a class="btn" href="#book" id="hero-book-btn" style="background:#b00020;border-color:#b00020;">⛔ All Seats Booked</a>
+          <a href="${esc(WHATSAPP_URL)}" target="_blank" class="btn ghost" id="hero-closed-wa-btn" style="color:#fff;box-shadow:inset 0 0 0 2px var(--gold);text-decoration:none;">💬 Stay Tuned on WhatsApp</a>
+        `;
+      } else if (open) {
         heroContainer.innerHTML = `
           <a class="btn" href="#book" id="hero-book-btn">Register your spot</a>
           <button type="button" class="btn ghost" id="hero-interested-btn" style="color:#fff;box-shadow:inset 0 0 0 2px var(--gold)">✋ Join WhatsApp Group</button>
@@ -253,6 +280,10 @@
     const directJoinBtn = $("#direct-join-btn");
     if (directJoinBtn) {
       directJoinBtn.onclick = () => {
+        if (closed) {
+          jump();
+          return;
+        }
         S.transport = "own";
         save();
         render();
@@ -268,7 +299,9 @@
     }
     const heroCap = $("#hero-fact-capacity");
     if (heroCap) {
-      heroCap.innerHTML = `<b>Capacity</b> Limited to ${totalSeats} Seats Only`;
+      heroCap.innerHTML = closed
+        ? `<b>Capacity</b> 0 / ${totalSeats} Seats Left (All Booked)`
+        : `<b>Capacity</b> Limited to ${totalSeats} Seats Only`;
     }
 
     // 6. Prebooking Banner Details (Sync dynamically with config.js)
@@ -287,26 +320,58 @@
     const seatCapFootEl = $("#seat-capacity-foot");
     if (seatCapFootEl) seatCapFootEl.textContent = totalSeats;
 
+    const seatsLeftNum = $("#seats-left-num");
+    const seatsBookedNum = $("#seats-booked-num");
+    const seatProgressBar = $("#seat-progress-bar");
+    const seatStatusNote = $("#seat-status-note");
+
+    if (closed) {
+      if (seatsLeftNum) seatsLeftNum.textContent = "0";
+      if (seatsBookedNum) seatsBookedNum.textContent = totalSeats;
+      if (seatProgressBar) {
+        seatProgressBar.style.width = "100%";
+        seatProgressBar.style.background = "#b00020";
+      }
+      if (seatStatusNote) {
+        seatStatusNote.innerHTML = "⛔ <b>All seats are booked!</b> Please stay tuned for further events.";
+        seatStatusNote.style.color = "#b00020";
+      }
+    }
+
     // 8. Booking Section Controls
     const cardEl = $("#card");
     const bannerEl = $("#prebooking-banner");
+    const closedBannerEl = $("#closed-banner");
     const bookTitle = $("#book-title");
+    const bookSub = $("#book-sub");
 
-    if (open) {
+    if (closed) {
+      if (cardEl) cardEl.style.display = "none";
+      if (bannerEl) bannerEl.style.display = "none";
+      if (closedBannerEl) closedBannerEl.style.display = "flex";
+      if (bookTitle) bookTitle.textContent = "All Seats Are Booked";
+      if (bookSub) bookSub.textContent = "0 seats remaining • Please stay tuned for further events";
+      const closedWaBtn = $("#closed-wa-btn");
+      if (closedWaBtn) closedWaBtn.href = WHATSAPP_URL;
+    } else if (open) {
       if (cardEl) cardEl.style.display = "block";
       if (bannerEl) bannerEl.style.display = "none";
+      if (closedBannerEl) closedBannerEl.style.display = "none";
       if (bookTitle) bookTitle.textContent = "Register your spot";
+      if (bookSub) bookSub.textContent = "YUVATMA 2026 | Yalagur | GoSeva - 3.0 • Exclusively for Madhwa Youths";
     } else {
       if (cardEl) cardEl.style.display = "none";
       if (bannerEl) bannerEl.style.display = "flex";
+      if (closedBannerEl) closedBannerEl.style.display = "none";
       if (bookTitle) bookTitle.textContent = "Registration details";
+      if (bookSub) bookSub.textContent = "YUVATMA 2026 | Yalagur | GoSeva - 3.0 • Exclusively for Madhwa Youths";
     }
   }
 
   function render() {
     updateBookingStatus();
 
-    if (!isBookingsOpen()) return;
+    if (isBookingClosed() || !isBookingsOpen()) return;
 
     const st = steps();
     if (!S.n || S.i >= st.length) S.i = 0;
@@ -405,11 +470,26 @@
     const seatCapFootEl = $("#seat-capacity-foot");
     const seatTitleEl = $("#seat-total-title");
 
-    if (seatsLeftEl) seatsLeftEl.textContent = totalCap;
-    if (seatsBookedEl) seatsBookedEl.textContent = "0";
     if (seatCapMaxEl) seatCapMaxEl.textContent = totalCap;
     if (seatCapFootEl) seatCapFootEl.textContent = totalCap;
     if (seatTitleEl) seatTitleEl.textContent = totalCap;
+
+    if (isBookingClosed()) {
+      if (seatsLeftEl) seatsLeftEl.textContent = "0";
+      if (seatsBookedEl) seatsBookedEl.textContent = totalCap;
+      if (progressBar) {
+        progressBar.style.width = "100%";
+        progressBar.style.background = "#b00020";
+      }
+      if (noteEl) {
+        noteEl.innerHTML = "⛔ <b>All seats are booked!</b> Please stay tuned for further events.";
+        noteEl.style.color = "#b00020";
+      }
+      return;
+    }
+
+    if (seatsLeftEl) seatsLeftEl.textContent = totalCap;
+    if (seatsBookedEl) seatsBookedEl.textContent = "0";
 
     if (!C.API_URL || C.API_URL.includes("PASTE_YOUR_APPS_SCRIPT")) return;
 
@@ -723,6 +803,11 @@
     const b = e.target.closest(".size");
     if (!b) return;
 
+    if (isBookingClosed()) {
+      jump();
+      return;
+    }
+
     if (!isBookingsOpen()) {
       openInterestedModal();
       return;
@@ -761,6 +846,10 @@
       if (cur != "v") {
         S.i++;
         render();
+        return jump();
+      }
+
+      if (isBookingClosed()) {
         return jump();
       }
 

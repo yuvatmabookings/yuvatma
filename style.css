@@ -986,6 +986,15 @@ h1 {
   gap: 12px;
 }
 
+.bookings-closed-banner {
+  background: #fff5f5 !important;
+  border: 2px solid #b00020 !important;
+  border-left: 6px solid #b00020 !important;
+}
+.bookings-closed-banner h3 {
+  color: #b00020 !important;
+}
+
 .card {
   background: #fff;
   border-radius: var(--r);
